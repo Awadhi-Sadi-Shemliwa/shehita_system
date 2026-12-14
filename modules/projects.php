@@ -1790,8 +1790,8 @@ window.updateProjectsLanguage = updateProjectsLanguage;
             display: none;
         }
         @page {
-            size: A4 landscape;
-            margin: 0.5in;
+            size: A4 portrait;
+            margin: 8mm;
         }
     }
 
@@ -3054,12 +3054,13 @@ window.updateProjectsLanguage = updateProjectsLanguage;
                             padding: 0;
                         }
                         .print-invoice-container {
-                            max-width: 100%;
+                            max-width: none;
+                            width: 100%;
                             margin: 0;
                         }
                         @page {
-                            size: A4 landscape;
-                            margin: 0.4in;
+                            size: A4 portrait;
+                            margin: 8mm;
                         }
                         /* Slight reduction in spacing for print only */
                         .projectmanage-modal-invoice-header {
@@ -3096,6 +3097,11 @@ window.updateProjectsLanguage = updateProjectsLanguage;
                             padding-top: 8px;
                             font-size: 8px;
                         }
+                        .projectmanage-modal-invoice {
+                            width: 100%;
+                            break-inside: avoid-page;
+                            page-break-inside: avoid;
+                        }
                     }
                 </style>
             </head>
@@ -3106,10 +3112,23 @@ window.updateProjectsLanguage = updateProjectsLanguage;
                 <script>
                     // Auto-trigger print and close after printing
                     window.onload = function() {
-                        window.print();
                         window.onafterprint = function() {
                             window.close();
                         };
+
+                        const content = document.querySelector('.print-invoice-container');
+                        const availableHeight = 1040;
+                        if (content) {
+                            content.style.width = '194mm';
+                            content.style.maxWidth = 'none';
+                            if (content.scrollHeight > availableHeight) {
+                                const fitZoom = availableHeight / content.scrollHeight;
+                                content.style.zoom = fitZoom.toFixed(3);
+                                content.style.width = (100 / fitZoom).toFixed(2) + '%';
+                            }
+                        }
+
+                        window.print();
                         // Fallback close after 3 seconds if afterprint not supported
                         setTimeout(function() {
                             window.close();

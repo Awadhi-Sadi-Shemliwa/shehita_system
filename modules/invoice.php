@@ -1817,8 +1817,8 @@ window.updateInvoiceLanguage = updateInvoiceLanguage;
             display: none;
         }
         @page {
-            size: A4;
-            margin: 0.4in;
+            size: A4 portrait;
+            margin: 8mm;
         }
         .inv-modal-invoice-table th,
         .inv-modal-invoice-table td {
@@ -3061,12 +3061,13 @@ window.updateInvoiceLanguage = updateInvoiceLanguage;
                             padding: 0;
                         }
                         .print-invoice-container {
-                            max-width: 100%;
+                            max-width: none;
+                            width: 100%;
                             margin: 0;
                         }
                         @page {
-                            size: A4;
-                            margin: 0.4in;
+                            size: A4 portrait;
+                            margin: 8mm;
                         }
                         .inv-modal-invoice-header {
                             padding: 6px 10px;
@@ -3113,6 +3114,11 @@ window.updateInvoiceLanguage = updateInvoiceLanguage;
                             margin-top: 12px;
                             padding-top: 8px;
                         }
+                        .inv-modal-invoice {
+                            width: 100%;
+                            break-inside: avoid-page;
+                            page-break-inside: avoid;
+                        }
                         nav, header, footer, button, .inv-modal-header, .inv-modal-footer,
                         .navbar, .sidebar, .btn, .inv-form-actions, .inv-modal-close {
                             display: none !important;
@@ -3126,10 +3132,23 @@ window.updateInvoiceLanguage = updateInvoiceLanguage;
                 </div>
                 <script>
                     window.onload = function() {
-                        window.print();
                         window.onafterprint = function() {
                             window.close();
                         };
+
+                        const content = document.querySelector('.print-invoice-container');
+                        const availableHeight = 1040;
+                        if (content) {
+                            content.style.width = '194mm';
+                            content.style.maxWidth = 'none';
+                            if (content.scrollHeight > availableHeight) {
+                                const fitZoom = availableHeight / content.scrollHeight;
+                                content.style.zoom = fitZoom.toFixed(3);
+                                content.style.width = (100 / fitZoom).toFixed(2) + '%';
+                            }
+                        }
+
+                        window.print();
                         setTimeout(function() {
                             window.close();
                         }, 3000);
