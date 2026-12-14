@@ -3590,6 +3590,8 @@ window.updateOperationsLanguage = updateOperationsLanguage;
                         body {
                             margin: 0;
                             padding: 0;
+                            -webkit-print-color-adjust: exact;
+                            print-color-adjust: exact;
                         }
                         .print-invoice-container {
                             max-width: none;
@@ -3620,6 +3622,22 @@ window.updateOperationsLanguage = updateOperationsLanguage;
                             padding: 3px 0;
                             font-size: 10px;
                         }
+                        .operations-modal-invoice-financial-item {
+                            display: grid;
+                            grid-template-columns: minmax(0, 1fr) minmax(110px, 48%);
+                            column-gap: 10px;
+                            align-items: start;
+                        }
+                        .operations-modal-invoice-financial-label {
+                            min-width: 0;
+                            overflow-wrap: anywhere;
+                        }
+                        .operations-modal-invoice-financial-value {
+                            min-width: 0;
+                            text-align: right;
+                            white-space: nowrap;
+                            font-variant-numeric: tabular-nums;
+                        }
                         .operations-modal-invoice-total-row {
                             margin-top: 4px;
                             padding-top: 6px;
@@ -3628,6 +3646,13 @@ window.updateOperationsLanguage = updateOperationsLanguage;
                             padding: 8px;
                             margin-top: 10px;
                             font-size: 10px;
+                        }
+                        .operations-modal-invoice-staff-table {
+                            table-layout: fixed;
+                        }
+                        .operations-modal-invoice-staff-table th,
+                        .operations-modal-invoice-staff-table td {
+                            overflow-wrap: anywhere;
                         }
                         .operations-modal-invoice-footer {
                             margin-top: 10px;
@@ -3660,7 +3685,6 @@ window.updateOperationsLanguage = updateOperationsLanguage;
                             if (content.scrollHeight > availableHeight) {
                                 const fitZoom = availableHeight / content.scrollHeight;
                                 content.style.zoom = fitZoom.toFixed(3);
-                                content.style.width = (100 / fitZoom).toFixed(2) + '%';
                             }
                         }
 
