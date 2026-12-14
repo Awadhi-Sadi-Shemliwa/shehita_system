@@ -3059,6 +3059,8 @@ window.updateInvoiceLanguage = updateInvoiceLanguage;
                         body {
                             margin: 0;
                             padding: 0;
+                            -webkit-print-color-adjust: exact;
+                            print-color-adjust: exact;
                         }
                         .print-invoice-container {
                             max-width: none;
@@ -3093,6 +3095,22 @@ window.updateInvoiceLanguage = updateInvoiceLanguage;
                             padding: 2px 0;
                             font-size: 10px;
                         }
+                        .inv-modal-invoice-financial-item {
+                            display: grid;
+                            grid-template-columns: minmax(0, 1fr) minmax(110px, 48%);
+                            column-gap: 10px;
+                            align-items: start;
+                        }
+                        .inv-modal-invoice-financial-label {
+                            min-width: 0;
+                            overflow-wrap: anywhere;
+                        }
+                        .inv-modal-invoice-financial-value {
+                            min-width: 0;
+                            text-align: right;
+                            white-space: nowrap;
+                            font-variant-numeric: tabular-nums;
+                        }
                         .inv-modal-tax-grid {
                             gap: 5px;
                             margin: 5px 0;
@@ -3103,12 +3121,17 @@ window.updateInvoiceLanguage = updateInvoiceLanguage;
                         }
                         .inv-modal-invoice-table {
                             margin: 8px 0;
+                            table-layout: fixed;
                         }
                         .inv-modal-invoice-table th {
                             padding: 5px;
                         }
                         .inv-modal-invoice-table td {
                             padding: 4px 5px;
+                        }
+                        .inv-modal-invoice-table th,
+                        .inv-modal-invoice-table td {
+                            overflow-wrap: anywhere;
                         }
                         .inv-modal-invoice-signature {
                             margin-top: 12px;
@@ -3144,7 +3167,6 @@ window.updateInvoiceLanguage = updateInvoiceLanguage;
                             if (content.scrollHeight > availableHeight) {
                                 const fitZoom = availableHeight / content.scrollHeight;
                                 content.style.zoom = fitZoom.toFixed(3);
-                                content.style.width = (100 / fitZoom).toFixed(2) + '%';
                             }
                         }
 
