@@ -1240,7 +1240,7 @@ $product_name = tenant_product_name();
                 }
                 
                 // Render dropdown menus
-                renderDropdown($conn, $user_role_id, $projects_dropdown_items, 'fas fa-boxes', 'Projects', $current_page, 'projectsMenu');
+                renderDropdown($conn, $user_role_id, $projects_dropdown_items, 'fas fa-boxes', 'Classifications', $current_page, 'classificationsMenu');
                 renderDropdown($conn, $user_role_id, $settings_dropdown_items, 'fas fa-cog', 'Settings', $current_page, 'settings');
                 ?>
             </ul>
@@ -1383,7 +1383,7 @@ $product_name = tenant_product_name();
             }
             
             // Render dropdowns for mobile
-            renderMobileDropdown($conn, $user_role_id, $projects_dropdown_items, 'fas fa-boxes', 'Projects', $current_page, 'projectsMenu', 'projects');
+            renderMobileDropdown($conn, $user_role_id, $projects_dropdown_items, 'fas fa-boxes', 'Classifications', $current_page, 'classificationsMenu', 'projects');
             renderMobileDropdown($conn, $user_role_id, $settings_dropdown_items, 'fas fa-cog', 'Settings', $current_page, 'settings', 'settings');
             
             // User dropdown items in mobile
@@ -1500,7 +1500,7 @@ $product_name = tenant_product_name();
                 projects: 'Projects',
                 operations: 'Operations',
                 status: 'Status',
-                projectsMenu: 'Projects',
+                classificationsMenu: 'Classifications',
                 categories: 'Categories',
                 groups: 'Groups',
                 settings: 'Settings',
@@ -1523,7 +1523,7 @@ $product_name = tenant_product_name();
                 projects: 'Miradi',
                 operations: 'Uendeshaji',
                 status: 'Hali',
-                projectsMenu: 'Miradi',
+                classificationsMenu: 'Uainishaji',
                 categories: 'Kategoria',
                 groups: 'Vikundi',
                 settings: 'Mipangilio',
