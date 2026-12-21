@@ -186,6 +186,48 @@ function determineProjectStatus($end_date, $selected_status) {
 }
 
 /**
+ * Calculate project tax from the selected customer's VRN registration status.
+ * Tax is server-controlled: posted tax values are never trusted.
+ */
+function getProjectTaxForClient($conn, $client_id, $contract_value) {
+    $inactive_vrn_values = ['', '0', 'nil', 'nill', 'none', 'na', 'notregistered', 'unregistered', 'notapplicable'];
+
+    $stmt = $conn->prepare("SELECT vrn_number FROM customers WHERE id = ? AND status = 'Active' LIMIT 1");
+    $stmt->bind_param('i', $client_id);
+    $stmt->execute();
+    $result = $stmt->get_result();
+    $customer = $result ? $result->fetch_assoc() : null;
+    $stmt->close();
+
+    $vrn_value = trim((string)($customer['vrn_number'] ?? ''));
+    $normalized_vrn = strtolower(preg_replace('/[\s\-\._\/]+/', '', $vrn_value));
+
+    if ($normalized_vrn === '' || in_array($normalized_vrn, $inactive_vrn_values, true)) {
+        return 0.0;
+    }
+
+    return round(max(0.0, (float)$contract_value) * 0.18, 2);
+}
+
+/**
+ * Parse an optional financial field. Hidden fields are submitted as zero.
+ */
+function parseOptionalMoney($value, $label, &$errors) {
+    if (!is_numeric($value)) {
+        $errors[] = $label . " must be a valid non-negative number";
+        return 0.0;
+    }
+
+    $number = (float)$value;
+    if ($number < 0) {
+        $errors[] = $label . " cannot be negative";
+        return 0.0;
+    }
+
+    return round($number, 2);
+}
+
+/**
  * ============================================================================
  * HANDLE FORM SUBMISSIONS WITH PERMISSION CHECKS
  * ============================================================================
@@ -202,21 +244,32 @@ if (isset($_POST['projects_add']) && !canAdd($conn, $user_role_id, $module_name)
         $projects_message_type = "danger";
     } else {
         $contract_number = getNextContractNumber($conn);
-        $client_id = (int)$_POST['client_id'];
-        $effective_date = sanitize($conn, $_POST['effective_date']);
-        $end_date = sanitize($conn, $_POST['end_date']);
-        $contract_value = (float)$_POST['contract_value'];
-        $tax = (float)$_POST['tax'];
-        $commission = (float)$_POST['commission'];
-        $cost_of_project = (float)$_POST['cost_of_project'];
-        $staff_cost = (float)$_POST['staff_cost'];
-        $overhead_cost = (float)$_POST['overhead_cost'];
-        $number_of_staff_allocated = (int)$_POST['number_of_staff_allocated'];
-        $selected_status = sanitize($conn, $_POST['status']);
+        $client_id = (int)($_POST['client_id'] ?? 0);
+        $effective_date = sanitize($conn, $_POST['effective_date'] ?? '');
+        $end_date = sanitize($conn, $_POST['end_date'] ?? '');
+        $contract_value = is_numeric($_POST['contract_value'] ?? null) ? (float)$_POST['contract_value'] : 0.0;
+        $cost_of_project = is_numeric($_POST['cost_of_project'] ?? null) ? (float)$_POST['cost_of_project'] : 0.0;
+        $number_of_staff_allocated = (int)($_POST['number_of_staff_allocated'] ?? 0);
+        $selected_status = sanitize($conn, $_POST['status'] ?? '');
         $created_by = $_SESSION['name'];
+
+        $show_advanced = isset($_POST['show_advanced_financial']) && $_POST['show_advanced_financial'] === '1';
+        $commission = 0.0;
+        $staff_cost = 0.0;
+        $overhead_cost = 0.0;
+        $errors = [];
+
+        if ($show_advanced) {
+            $commission = parseOptionalMoney($_POST['commission'] ?? '', 'Commission', $errors);
+            $staff_cost = parseOptionalMoney($_POST['staff_cost'] ?? '', 'Staff cost', $errors);
+            $overhead_cost = parseOptionalMoney($_POST['overhead_cost'] ?? '', 'Overhead cost', $errors);
+        }
         
         // Determine final status based on date and user selection (Rule 2)
         $status = determineProjectStatus($end_date, $selected_status);
+
+        // Tax is calculated on the server and posted tax is ignored.
+        $tax = getProjectTaxForClient($conn, $client_id, $contract_value);
         
         // Calculate financials
         $target_profit = $contract_value * 0.30;
@@ -224,9 +277,7 @@ if (isset($_POST['projects_add']) && !canAdd($conn, $user_role_id, $module_name)
         $actual_profit = $contract_value - $total_costs;
         $profit_difference = $actual_profit - $target_profit;
         
-        // Validate inputs
-        $errors = [];
-        
+        // Continue validating the remaining inputs.
         if ($client_id <= 0) {
             $errors[] = "Please select a valid client";
         }
@@ -247,8 +298,8 @@ if (isset($_POST['projects_add']) && !canAdd($conn, $user_role_id, $module_name)
             $errors[] = "Contract value must be greater than 0";
         }
         
-        if ($tax < 0 || $commission < 0 || $cost_of_project < 0 || $staff_cost < 0 || $overhead_cost < 0) {
-            $errors[] = "Cost values cannot be negative";
+        if (!is_numeric($_POST['cost_of_project'] ?? null) || $cost_of_project < 0) {
+            $errors[] = "Cost of project must be a valid non-negative number";
         }
         
         if ($number_of_staff_allocated < 0) {
@@ -303,21 +354,32 @@ if (isset($_POST['projects_update']) && !canEdit($conn, $user_role_id, $module_n
         $projects_message = "Invalid form submission. Please try again.";
         $projects_message_type = "danger";
     } else {
-        $id = (int)$_POST['id'];
-        $client_id = (int)$_POST['client_id'];
-        $effective_date = sanitize($conn, $_POST['effective_date']);
-        $end_date = sanitize($conn, $_POST['end_date']);
-        $contract_value = (float)$_POST['contract_value'];
-        $tax = (float)$_POST['tax'];
-        $commission = (float)$_POST['commission'];
-        $cost_of_project = (float)$_POST['cost_of_project'];
-        $staff_cost = (float)$_POST['staff_cost'];
-        $overhead_cost = (float)$_POST['overhead_cost'];
-        $number_of_staff_allocated = (int)$_POST['number_of_staff_allocated'];
-        $selected_status = sanitize($conn, $_POST['status']);
+        $id = (int)($_POST['id'] ?? 0);
+        $client_id = (int)($_POST['client_id'] ?? 0);
+        $effective_date = sanitize($conn, $_POST['effective_date'] ?? '');
+        $end_date = sanitize($conn, $_POST['end_date'] ?? '');
+        $contract_value = is_numeric($_POST['contract_value'] ?? null) ? (float)$_POST['contract_value'] : 0.0;
+        $cost_of_project = is_numeric($_POST['cost_of_project'] ?? null) ? (float)$_POST['cost_of_project'] : 0.0;
+        $number_of_staff_allocated = (int)($_POST['number_of_staff_allocated'] ?? 0);
+        $selected_status = sanitize($conn, $_POST['status'] ?? '');
+
+        $show_advanced = isset($_POST['show_advanced_financial']) && $_POST['show_advanced_financial'] === '1';
+        $commission = 0.0;
+        $staff_cost = 0.0;
+        $overhead_cost = 0.0;
+        $errors = [];
+
+        if ($show_advanced) {
+            $commission = parseOptionalMoney($_POST['commission'] ?? '', 'Commission', $errors);
+            $staff_cost = parseOptionalMoney($_POST['staff_cost'] ?? '', 'Staff cost', $errors);
+            $overhead_cost = parseOptionalMoney($_POST['overhead_cost'] ?? '', 'Overhead cost', $errors);
+        }
         
         // Determine final status based on date and user selection (Rule 2)
         $status = determineProjectStatus($end_date, $selected_status);
+
+        // Tax is calculated on the server and posted tax is ignored.
+        $tax = getProjectTaxForClient($conn, $client_id, $contract_value);
         
         // Calculate financials
         $target_profit = $contract_value * 0.30;
@@ -325,9 +387,7 @@ if (isset($_POST['projects_update']) && !canEdit($conn, $user_role_id, $module_n
         $actual_profit = $contract_value - $total_costs;
         $profit_difference = $actual_profit - $target_profit;
         
-        // Validate inputs
-        $errors = [];
-        
+        // Continue validating the remaining inputs.
         if ($id <= 0) {
             $errors[] = "Invalid ID";
         }
@@ -352,8 +412,8 @@ if (isset($_POST['projects_update']) && !canEdit($conn, $user_role_id, $module_n
             $errors[] = "Contract value must be greater than 0";
         }
         
-        if ($tax < 0 || $commission < 0 || $cost_of_project < 0 || $staff_cost < 0 || $overhead_cost < 0) {
-            $errors[] = "Cost values cannot be negative";
+        if (!is_numeric($_POST['cost_of_project'] ?? null) || $cost_of_project < 0) {
+            $errors[] = "Cost of project must be a valid non-negative number";
         }
         
         if ($number_of_staff_allocated < 0) {
@@ -403,7 +463,13 @@ if (isset($_GET['projects_delete']) && !canDelete($conn, $user_role_id, $module_
     $projects_message = "You do not have permission to delete projects.";
     $projects_message_type = "danger";
 } elseif (isset($_GET['projects_delete'])) {
-    $id = (int)$_GET['projects_delete'];
+    if (!isset($_GET['csrf_token']) || !hash_equals($_SESSION['csrf_token'], (string)$_GET['csrf_token'])) {
+        $projects_message = "Invalid form submission. Please try again.";
+        $projects_message_type = "danger";
+        $id = 0;
+    } else {
+        $id = (int)$_GET['projects_delete'];
+    }
     
     if ($id > 0) {
         $delete_stmt = $conn->prepare("DELETE FROM projects WHERE id = ?");
@@ -455,7 +521,7 @@ if (isset($_GET['projects_edit'])) {
  * ============================================================================
  */
 $clients = [];
-$clients_query = "SELECT id, customer_name, contact_person, tin_number, address, email, type_of_business 
+$clients_query = "SELECT id, customer_name, contact_person, tin_number, vrn_number, address, email, type_of_business 
                   FROM customers WHERE status = 'Active' ORDER BY customer_name ASC";
 $clients_result = $conn->query($clients_query);
 if ($clients_result && $clients_result->num_rows > 0) {
@@ -1051,6 +1117,16 @@ window.updateProjectsLanguage = updateProjectsLanguage;
 
     .projectmanage-form-group-full {
         grid-column: 1 / -1;
+    }
+
+    .projectmanage-advanced-fields {
+        display: none;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 16px;
+    }
+
+    .projectmanage-advanced-fields.show {
+        display: grid;
     }
 
     .projectmanage-form-group label {
@@ -1923,20 +1999,19 @@ window.updateProjectsLanguage = updateProjectsLanguage;
                            class="projectmanage-money-input" required oninput="projectmanage_updateFinancialSummary()">
                 </div>
                 
-                <!-- Tax -->
+                <!-- Tax is controlled by the selected customer's VRN -->
                 <div class="projectmanage-form-group">
-                    <label for="projectmanage_tax" data-proj-lang="tax">Tax</label>
+                    <label for="projectmanage_tax" data-proj-lang="tax">Tax (18%)</label>
                     <input type="number" step="0.01" id="projectmanage_tax" name="tax" 
                            value="<?= $edit_mode ? $edit_data['tax'] : '0.00' ?>" 
-                           class="projectmanage-money-input" oninput="projectmanage_updateFinancialSummary()">
+                           class="projectmanage-money-input" readonly>
                 </div>
-                
-                <!-- Commission -->
+
+                <!-- Exclusion amount excludes tax from the contract value -->
                 <div class="projectmanage-form-group">
-                    <label for="projectmanage_commission" data-proj-lang="commission">Commission</label>
-                    <input type="number" step="0.01" id="projectmanage_commission" name="commission" 
-                           value="<?= $edit_mode ? $edit_data['commission'] : '0.00' ?>" 
-                           class="projectmanage-money-input" oninput="projectmanage_updateFinancialSummary()">
+                    <label for="projectmanage_excl_amount">Excl. Amount</label>
+                    <input type="number" step="0.01" id="projectmanage_excl_amount" name="excl_amount"
+                           value="0.00" class="projectmanage-money-input" readonly>
                 </div>
                 
                 <!-- Cost of Project -->
@@ -1944,23 +2019,38 @@ window.updateProjectsLanguage = updateProjectsLanguage;
                     <label for="projectmanage_cost_of_project" data-proj-lang="costOfProject">Cost of Project</label>
                     <input type="number" step="0.01" id="projectmanage_cost_of_project" name="cost_of_project" 
                            value="<?= $edit_mode ? $edit_data['cost_of_project'] : '0.00' ?>" 
-                           class="projectmanage-money-input" oninput="projectmanage_updateFinancialSummary()">
+                           class="projectmanage-money-input" min="0" oninput="projectmanage_updateFinancialSummary()">
                 </div>
-                
-                <!-- Staff Cost -->
-                <div class="projectmanage-form-group">
-                    <label for="projectmanage_staff_cost" data-proj-lang="staffCost">Staff Cost</label>
-                    <input type="number" step="0.01" id="projectmanage_staff_cost" name="staff_cost" 
-                           value="<?= $edit_mode ? $edit_data['staff_cost'] : '0.00' ?>" 
-                           class="projectmanage-money-input" oninput="projectmanage_updateFinancialSummary()">
+
+                <!-- Optional financial fields -->
+                <div class="projectmanage-form-group projectmanage-form-group-full">
+                    <label>
+                        <input type="checkbox" id="projectmanage_show_advanced" name="show_advanced_financial" value="1"
+                               <?= ($edit_mode && ((float)$edit_data['commission'] !== 0.0 || (float)$edit_data['staff_cost'] !== 0.0 || (float)$edit_data['overhead_cost'] !== 0.0)) ? 'checked' : '' ?>
+                               onchange="projectmanage_toggleAdvancedFields(this.checked)">
+                        Show advanced financial fields
+                    </label>
                 </div>
-                
-                <!-- Overhead Cost -->
-                <div class="projectmanage-form-group">
-                    <label for="projectmanage_overhead_cost" data-proj-lang="overheadCost">Overhead Cost</label>
-                    <input type="number" step="0.01" id="projectmanage_overhead_cost" name="overhead_cost" 
-                           value="<?= $edit_mode ? $edit_data['overhead_cost'] : '0.00' ?>" 
-                           class="projectmanage-money-input" oninput="projectmanage_updateFinancialSummary()">
+
+                <div class="projectmanage-form-group-full projectmanage-advanced-fields <?= ($edit_mode && ((float)$edit_data['commission'] !== 0.0 || (float)$edit_data['staff_cost'] !== 0.0 || (float)$edit_data['overhead_cost'] !== 0.0)) ? 'show' : '' ?>" id="projectmanage_advanced_fields">
+                    <div class="projectmanage-form-group">
+                        <label for="projectmanage_commission" data-proj-lang="commission">Commission</label>
+                        <input type="number" step="0.01" min="0" id="projectmanage_commission" name="commission" 
+                               value="<?= $edit_mode ? $edit_data['commission'] : '0.00' ?>" 
+                               class="projectmanage-money-input" oninput="projectmanage_updateFinancialSummary()">
+                    </div>
+                    <div class="projectmanage-form-group">
+                        <label for="projectmanage_staff_cost" data-proj-lang="staffCost">Staff Cost</label>
+                        <input type="number" step="0.01" min="0" id="projectmanage_staff_cost" name="staff_cost" 
+                               value="<?= $edit_mode ? $edit_data['staff_cost'] : '0.00' ?>" 
+                               class="projectmanage-money-input" oninput="projectmanage_updateFinancialSummary()">
+                    </div>
+                    <div class="projectmanage-form-group">
+                        <label for="projectmanage_overhead_cost" data-proj-lang="overheadCost">Overhead Cost</label>
+                        <input type="number" step="0.01" min="0" id="projectmanage_overhead_cost" name="overhead_cost" 
+                               value="<?= $edit_mode ? $edit_data['overhead_cost'] : '0.00' ?>" 
+                               class="projectmanage-money-input" oninput="projectmanage_updateFinancialSummary()">
+                    </div>
                 </div>
                 
                 <!-- Number of Staff Allocated -->
@@ -2392,6 +2482,7 @@ window.updateProjectsLanguage = updateProjectsLanguage;
                 'customer_name' => $client['customer_name'],
                 'contact_person' => $client['contact_person'] ?? 'N/A',
                 'tin_number' => $client['tin_number'] ?? 'N/A',
+                'vrn_number' => $client['vrn_number'] ?? '',
                 'address' => $client['address'] ?? 'N/A',
                 'email' => $client['email'] ?? 'N/A',
                 'type_of_business' => $client['type_of_business'] ?? 'N/A'
@@ -2406,12 +2497,14 @@ window.updateProjectsLanguage = updateProjectsLanguage;
         
         if (!clientId || clientId === '') {
             detailsDiv.style.display = 'none';
+            projectmanage_updateFinancialSummary();
             return;
         }
         
         const client = projectmanage_clientsData.find(c => c.id == clientId);
         if (client) {
             const lang = currentProjectsLang;
+            projectmanage_updateFinancialSummary();
             detailsGrid.innerHTML = `
                 <div class="projectmanage-client-detail-item">
                     <div class="projectmanage-client-detail-label" data-proj-lang="clientID">Client ID</div>
@@ -2475,11 +2568,23 @@ window.updateProjectsLanguage = updateProjectsLanguage;
     
     function projectmanage_updateFinancialSummary() {
         const contractValue = parseFloat(document.getElementById('projectmanage_contract_value').value) || 0;
-        const tax = parseFloat(document.getElementById('projectmanage_tax').value) || 0;
-        const commission = parseFloat(document.getElementById('projectmanage_commission').value) || 0;
+        const clientId = document.getElementById('projectmanage_client_id').value;
+        const client = projectmanage_clientsData.find(c => c.id == clientId);
+        const inactiveVrnValues = ['', '0', 'nil', 'nill', 'none', 'na', 'notregistered', 'unregistered', 'notapplicable'];
+        const normalizedVrn = client && client.vrn_number
+            ? String(client.vrn_number).trim().toLowerCase().replace(/[\s\-\._\/]+/g, '')
+            : '';
+        const tax = !inactiveVrnValues.includes(normalizedVrn) ? contractValue * 0.18 : 0;
+        document.getElementById('projectmanage_tax').value = tax.toFixed(2);
+
+        const exclAmount = Math.max(0, contractValue - tax);
+        document.getElementById('projectmanage_excl_amount').value = exclAmount.toFixed(2);
+
+        const advancedShown = document.getElementById('projectmanage_show_advanced').checked;
+        const commission = advancedShown ? (parseFloat(document.getElementById('projectmanage_commission').value) || 0) : 0;
         const costOfProject = parseFloat(document.getElementById('projectmanage_cost_of_project').value) || 0;
-        const staffCost = parseFloat(document.getElementById('projectmanage_staff_cost').value) || 0;
-        const overheadCost = parseFloat(document.getElementById('projectmanage_overhead_cost').value) || 0;
+        const staffCost = advancedShown ? (parseFloat(document.getElementById('projectmanage_staff_cost').value) || 0) : 0;
+        const overheadCost = advancedShown ? (parseFloat(document.getElementById('projectmanage_overhead_cost').value) || 0) : 0;
         
         const targetProfit = contractValue * 0.30;
         const totalCosts = tax + commission + costOfProject + staffCost + overheadCost;
@@ -2502,6 +2607,19 @@ window.updateProjectsLanguage = updateProjectsLanguage;
         document.getElementById('projectmanage_target_profit').value = targetProfit.toFixed(2);
         document.getElementById('projectmanage_actual_profit').value = actualProfit.toFixed(2);
         document.getElementById('projectmanage_profit_difference').value = profitDifference.toFixed(2);
+    }
+
+    function projectmanage_toggleAdvancedFields(show) {
+        const wrapper = document.getElementById('projectmanage_advanced_fields');
+        wrapper.classList.toggle('show', show);
+
+        if (!show) {
+            ['projectmanage_commission', 'projectmanage_staff_cost', 'projectmanage_overhead_cost'].forEach(id => {
+                document.getElementById(id).value = '0.00';
+            });
+        }
+
+        projectmanage_updateFinancialSummary();
     }
     
     // ============================================================================
@@ -2548,6 +2666,8 @@ window.updateProjectsLanguage = updateProjectsLanguage;
             document.getElementById('projectmanage_cost_of_project').value = '0.00';
             document.getElementById('projectmanage_staff_cost').value = '0.00';
             document.getElementById('projectmanage_overhead_cost').value = '0.00';
+            document.getElementById('projectmanage_show_advanced').checked = false;
+            projectmanage_toggleAdvancedFields(false);
             document.getElementById('projectmanage_number_of_staff_allocated').value = '0';
             document.getElementById('projectmanage_status').value = 'Active';
             
@@ -2573,10 +2693,11 @@ window.updateProjectsLanguage = updateProjectsLanguage;
         const endDate = document.getElementById('projectmanage_end_date').value;
         const contractValue = parseFloat(document.getElementById('projectmanage_contract_value').value);
         const tax = parseFloat(document.getElementById('projectmanage_tax').value) || 0;
-        const commission = parseFloat(document.getElementById('projectmanage_commission').value) || 0;
+        const advancedShown = document.getElementById('projectmanage_show_advanced').checked;
+        const commission = advancedShown ? (parseFloat(document.getElementById('projectmanage_commission').value) || 0) : 0;
         const costOfProject = parseFloat(document.getElementById('projectmanage_cost_of_project').value) || 0;
-        const staffCost = parseFloat(document.getElementById('projectmanage_staff_cost').value) || 0;
-        const overheadCost = parseFloat(document.getElementById('projectmanage_overhead_cost').value) || 0;
+        const staffCost = advancedShown ? (parseFloat(document.getElementById('projectmanage_staff_cost').value) || 0) : 0;
+        const overheadCost = advancedShown ? (parseFloat(document.getElementById('projectmanage_overhead_cost').value) || 0) : 0;
         const staffAllocated = parseInt(document.getElementById('projectmanage_number_of_staff_allocated').value) || 0;
         
         const lang = currentProjectsLang;
@@ -2640,7 +2761,8 @@ window.updateProjectsLanguage = updateProjectsLanguage;
             row.appendChild(loadingDiv);
             
             setTimeout(() => {
-                window.location.href = `?page=projects&projects_delete=${id}`;
+                const csrfToken = <?= json_encode($_SESSION['csrf_token']) ?>;
+                window.location.href = `?page=projects&projects_delete=${id}&csrf_token=${encodeURIComponent(csrfToken)}`;
             }, 300);
         }
     }
