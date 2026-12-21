@@ -30,6 +30,47 @@ if (!defined('ACCESS_ALLOWED') && basename($_SERVER['PHP_SELF']) == basename(__F
 // Get database connection from parent
 global $conn;
 
+// Handle AJAX before any missing-table or access-denied HTML output.
+if (isset($_SERVER['HTTP_X_REQUESTED_WITH']) &&
+    strtolower((string)$_SERVER['HTTP_X_REQUESTED_WITH']) === 'xmlhttprequest') {
+
+    header('Content-Type: application/json; charset=utf-8');
+
+    $user_role_id = $_SESSION['role_id'] ?? 0;
+    if (!canView($conn, $user_role_id, 'home')) {
+        http_response_code(403);
+        echo json_encode(['error' => 'Forbidden']);
+        exit;
+    }
+
+    if (isset($_GET['action'])) {
+        switch ($_GET['action']) {
+            case 'get_dashboard_stats':
+                $stats = home_getDashboardStats($conn, $user_role_id);
+                echo json_encode($stats);
+                break;
+
+            case 'get_company_logo':
+                echo json_encode(['logo_url' => home_getCompanyLogoUrl($conn)]);
+                break;
+
+            case 'get_welcome_data':
+                echo json_encode(home_getWelcomeData());
+                break;
+
+            default:
+                http_response_code(400);
+                echo json_encode(['error' => 'Unknown action']);
+                break;
+        }
+    } else {
+        http_response_code(400);
+        echo json_encode(['error' => 'Missing action']);
+    }
+
+    exit;
+}
+
 // ============================================================================
 // ISSUE #2: FOREIGN KEY TABLE VALIDATION
 // Check if required tables exist before proceeding
@@ -92,38 +133,6 @@ if (!canView($conn, $user_role_id, $module_name)) {
             <p>You do not have permission to view this module.</p>
           </div>';
     return;
-}
-
-// ============================================================================
-// AJAX REQUEST HANDLING
-// ============================================================================
-if (isset($_SERVER['HTTP_X_REQUESTED_WITH']) && 
-    strtolower($_SERVER['HTTP_X_REQUESTED_WITH']) == 'xmlhttprequest') {
-    
-    header('Content-Type: application/json');
-    
-    if (isset($_GET['action'])) {
-        switch ($_GET['action']) {
-            case 'get_dashboard_stats':
-                // Return JSON stats including unassigned projects
-                $stats = home_getDashboardStats($conn, $user_role_id);
-                echo json_encode($stats);
-                break;
-                
-            case 'get_company_logo':
-                // Return JSON logo URL
-                $logo = home_getCompanyLogoUrl($conn);
-                echo json_encode(['logo_url' => $logo]);
-                break;
-                
-            case 'get_welcome_data':
-                // Return welcome data
-                $data = home_getWelcomeData();
-                echo json_encode($data);
-                break;
-        }
-    }
-    exit;
 }
 
 // ============================================================================
@@ -401,7 +410,7 @@ document.addEventListener('DOMContentLoaded', function() {
     
     /* Welcome Hero Section */
     .home-welcome-section {
-        background: linear-gradient(135deg, var(--brown-700) 0%, var(--brown-800) 100%);
+        background: linear-gradient(135deg, #8b5a2b 0%, #5d3e1e 100%);
         border-radius: 24px;
         padding: 32px 40px;
         margin-bottom: 32px;
@@ -502,15 +511,8 @@ document.addEventListener('DOMContentLoaded', function() {
         box-shadow: 0 6px 16px rgba(0, 0, 0, 0.1);
     }
     
-    /*
-     * max-width MUST be relative to the card, not an absolute pixel figure.
-     * This was 320px inside a container capped at 240px -- 200px of content box
-     * once padding is taken off -- so any logo wider than that rendered straight
-     * out over the maroon banner behind it. Companies upload whatever logo they
-     * have, and wide banner marks are common.
-     */
     .home-welcome-logo img {
-        max-width: 100%;
+        max-width: 320px;
         max-height: 120px;
         width: auto;
         height: auto;
@@ -540,7 +542,7 @@ document.addEventListener('DOMContentLoaded', function() {
     /* Stats Grid */
     .home-stats-grid {
         display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr));
+        grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
         gap: 24px;
         margin-bottom: 32px;
     }
@@ -571,7 +573,7 @@ document.addEventListener('DOMContentLoaded', function() {
     }
     
     .home-stat-card-primary::before {
-        background: var(--brown-700);
+        background: #8b5a2b;
     }
     
     .home-stat-card-success::before {
@@ -634,7 +636,7 @@ document.addEventListener('DOMContentLoaded', function() {
     
     .home-stat-icon-primary {
         background: rgba(139, 90, 43, 0.1);
-        color: var(--brown-700);
+        color: #8b5a2b;
     }
     
     .home-stat-icon-success {
@@ -672,7 +674,7 @@ document.addEventListener('DOMContentLoaded', function() {
     }
     
     .home-stat-link {
-        color: var(--brown-700);
+        color: #8b5a2b;
         text-decoration: none;
         font-size: 13px;
         font-weight: 500;
@@ -684,7 +686,7 @@ document.addEventListener('DOMContentLoaded', function() {
     
     .home-stat-link:hover {
         gap: 10px;
-        color: var(--brown-800);
+        color: #5d3e1e;
     }
     
     /* Status Badge */
@@ -740,7 +742,7 @@ document.addEventListener('DOMContentLoaded', function() {
     
     .home-company-header i {
         font-size: 24px;
-        color: var(--brown-700);
+        color: #8b5a2b;
     }
     
     .home-company-header h3 {
@@ -794,7 +796,7 @@ document.addEventListener('DOMContentLoaded', function() {
         width: 48px;
         height: 48px;
         border-radius: 50%;
-        background: var(--brown-700);
+        background: #8b5a2b;
         color: white;
         border: none;
         cursor: pointer;
@@ -807,7 +809,7 @@ document.addEventListener('DOMContentLoaded', function() {
     }
     
     .home-refresh-btn:hover {
-        background: var(--brown-800);
+        background: #5d3e1e;
         transform: scale(1.05);
     }
     
@@ -874,7 +876,7 @@ document.addEventListener('DOMContentLoaded', function() {
         width: 20px;
         height: 20px;
         border: 2px solid var(--gray-300);
-        border-top-color: var(--brown-700);
+        border-top-color: #8b5a2b;
         border-radius: 50%;
         animation: home-spin 0.8s linear infinite;
     }
@@ -1238,10 +1240,7 @@ document.addEventListener('DOMContentLoaded', function() {
             const logoContainer = document.querySelector('.home-welcome-logo');
             
             if (data.logo_url && logoContainer) {
-                // No inline sizing: .home-welcome-logo img owns it. This used to
-                // carry its own max-width, so a refreshed logo rendered at a
-                // different size than the same logo on a fresh page load.
-                logoContainer.innerHTML = `<img src="${home_escapeHtml(data.logo_url)}" alt="Company Logo" id="home_companyLogo">`;
+                logoContainer.innerHTML = `<img src="${home_escapeHtml(data.logo_url)}" alt="Company Logo" id="home_companyLogo" style="max-width: 180px; max-height: 70px; width: auto; height: auto; object-fit: contain; display: block; margin: 0 auto;">`;
             } else if (logoContainer) {
                 logoContainer.innerHTML = `<div class="home-welcome-logo-placeholder">
                     <i class="fas fa-building"></i>
