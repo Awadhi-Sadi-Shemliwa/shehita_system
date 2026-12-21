@@ -95,7 +95,7 @@ function Start-Stack {
 
     Write-Host "Waiting for the database to accept connections..." -NoNewline
     for ($i = 0; $i -lt 60; $i++) {
-        $ok = docker exec $DbName mysqladmin ping -h localhost -prootpass 2>$null
+        $ok = cmd /c "docker exec -e MYSQL_PWD=rootpass $DbName mysqladmin ping -h localhost 2>nul"
         if ($LASTEXITCODE -eq 0) { break }
         Write-Host "." -NoNewline
         Start-Sleep -Seconds 2
